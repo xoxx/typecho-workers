@@ -154,14 +154,24 @@ declare global {
    }
    mermaid.initialize({startOnLoad:false,theme});
    const renderId = 'oxn-mermaid-' + theme + '-' + Math.random().toString(36).slice(2);
-   const result = await mermaid.render(renderId, source);
+   // Mermaid must render inside the styled host so foreignObject measurements
+   // use the article's CSS before Mermaid calculates the SVG viewBox.
    const renderHost = document.createElement('div');
-   renderHost.className = 'oxn-mermaid-render rin-mermaid_' + theme;
-   renderHost.innerHTML = result.svg;
+   renderHost.className = 'oxn-mermaid-render';
    node.insertAdjacentElement('afterend', renderHost);
-   if (typeof result.bindFunctions === 'function') result.bindFunctions(renderHost);
-   node.dataset.processed = 'true';
-   delete node.dataset.oxnMermaidQueued;
+   try {
+    const result = await mermaid.render(renderId, source, renderHost);
+    renderHost.innerHTML = result.svg;
+    // Apply the visibility class only after rendering: the inactive theme is
+    // display:none, which would otherwise make Mermaid measure a hidden host.
+    renderHost.classList.add('rin-mermaid_' + theme);
+    if (typeof result.bindFunctions === 'function') result.bindFunctions(renderHost);
+    node.dataset.processed = 'true';
+    delete node.dataset.oxnMermaidQueued;
+   } catch (error) {
+    renderHost.remove();
+    throw error;
+   }
   }).catch(error => {
    delete node.dataset.oxnMermaidQueued;
    console.error('[Markdown Rehype OXN] Mermaid render failed:',error);
